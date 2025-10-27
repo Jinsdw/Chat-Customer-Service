@@ -16,12 +16,18 @@
     import { io } from "https://cdn.socket.io/4.7.5/socket.io.esm.min.js";
     // ==================== 配置项 ====================
     const CONFIG = {
+        // 聊天图标SVG（可配置）
+        chatIconSvg: `<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H6l-2 2V4h16v12z"/>
+            <circle cx="8" cy="10" r="1.5"/>
+            <circle cx="12" cy="10" r="1.5"/>
+            <circle cx="16" cy="10" r="1.5"/>
+        </svg>`,
 
-        // 聊天图标URL（可配置）
-        chatIconUrl: 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDgiIGhlaWdodD0iNDgiIHZpZXdCb3g9IjAgMCA0OCA0OCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPGNpcmNsZSBjeD0iMjQiIGN5PSIyNCIgcj0iMjQiIGZpbGw9IndoaXRlIi8+CjxwYXRoIGQ9Ik0xMiAxNkMxMiAxMy43OTA5IDEzLjc5MDkgMTIgMTYgMTJIMzJDMzQuMjA5MSAxMiAzNiAxMy43OTA5IDM2IDE2VjI4QzM2IDMwLjIwOTEgMzQuMjA5MSAzMiAzMiAzMkgyMEwxMiAzOFYxNloiIHN0cm9rZT0iIzMzMzMzMyIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz4KPGNpcmNsZSBjeD0iMjAiIGN5PSIyMiIgcj0iMiIgZmlsbD0iIzMzMzMzMyIvPgo8Y2lyY2xlIGN4PSIyOCIgY3k9IjIyIiByPSIyIiBmaWxsPSIjMzMzMzMzIi8+Cjwvc3ZnPg==',
-
-        // 关闭图标URL（可配置）
-        closeIconUrl: 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDgiIGhlaWdodD0iNDgiIHZpZXdCb3g9IjAgMCA0OCA0OCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPGNpcmNsZSBjeD0iMjQiIGN5PSIyNCIgcj0iMjQiIGZpbGw9IndoaXRlIi8+CjxwYXRoIGQ9Ik0xNiAxNkwzMiAzMiIgc3Ryb2tlPSIjMzMzMzMzIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPgo8cGF0aCBkPSJNMzIgMTZMMTYgMzIiIHN0cm9rZT0iIzMzMzMzMyIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiLz4KPC9zdmc+',
+        // 关闭图标SVG（可配置）
+        closeIconSvg: `<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/>
+        </svg>`,
 
         // baseurl
         baseUrl: 'http://localhost:3000',
@@ -41,7 +47,7 @@
     let socket = null;
     let isInChatSession = false;
     let isAIGenerating = false;
-    let isWaitingForReply = true; // 初始状态：等待AI先发送欢迎消息
+    let isWaitingForReply = false; // 初始状态：用户可以直接输入
     let chatMessages = [];
     let sessionId = null;
 
@@ -77,9 +83,11 @@
                 box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2);
             }
 
-            .customer-service-icon img {
+            .customer-service-icon svg {
                 width: 32px;
                 height: 32px;
+                fill: white;
+                pointer-events: none;
             }
 
             .customer-service-panel {
@@ -409,22 +417,6 @@
                 font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
             }
 
-            .cancel-button {
-                background: #4a5f8f;
-                color: white;
-                border: none;
-                border-radius: 20px;
-                padding: 8px 24px;
-                font-size: 14px;
-                cursor: pointer;
-                font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-                transition: background-color 0.3s ease;
-                line-height: 1.4;
-            }
-
-            .cancel-button:hover {
-                background: #3d4f7a;
-            }
 
             .chat-input-container {
                 padding: 16px;
@@ -548,10 +540,7 @@
         const icon = document.createElement('div');
         icon.className = 'customer-service-icon';
         icon.id = 'customerServiceIcon';
-        const iconImg = document.createElement('img');
-        iconImg.src = CONFIG.chatIconUrl;
-        iconImg.alt = 'Customer Service';
-        icon.appendChild(iconImg);
+        icon.innerHTML = CONFIG.chatIconSvg;
 
         // 创建聊天面板
         const panel = document.createElement('div');
@@ -825,6 +814,7 @@
         });
     }
 
+
     // ==================== UTC时间转本地时间格式化 ====================
     function formatTimestamp(utcTimestamp) {
         const date = new Date(utcTimestamp);
@@ -849,9 +839,6 @@
         panelBody.innerHTML = `
             <div class="chat-session-container">
                 <div class="chat-messages" id="chatMessages"></div>
-                <div style="padding: 8px 16px; display: flex; justify-content: flex-end;">
-                    <button class="cancel-button" id="cancelChatButton">Cancel<br><span id="cancelTime"></span></button>
-                </div>
                 <div class="chat-input-container">
                     <div class="message-input-wrapper">
                         <textarea class="message-input" id="messageInput" placeholder="Write message" maxlength="2000" rows="1"></textarea>
@@ -865,19 +852,19 @@
             </div>
         `;
 
+        // 添加系统欢迎消息
+        setTimeout(() => {
+            addMessageToUI('assistant', '你好，请问有什么需要帮助？', new Date().toISOString());
+        }, 300);
+
         // 初始化会话事件监听
         initChatSessionListeners();
-
-        // 更新取消按钮时间
-        updateCancelButtonTime();
-        setInterval(updateCancelButtonTime, 1000);
     }
 
     // ==================== 初始化会话事件监听 ====================
     function initChatSessionListeners() {
         const messageInput = document.getElementById('messageInput');
         const sendButton = document.getElementById('sendMessageButton');
-        const cancelButton = document.getElementById('cancelChatButton');
 
         // 输入框自动调整高度
         messageInput.addEventListener('input', () => {
@@ -907,11 +894,6 @@
             if (canSendMessage()) {
                 sendUserMessage();
             }
-        });
-
-        // 取消按钮点击
-        cancelButton.addEventListener('click', () => {
-            closeChatSession();
         });
     }
 
@@ -994,7 +976,7 @@
                 <svg viewBox="0 0 24 24">
                     ${type === 'user' ?
                 '<path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/>' :
-                '<path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>'
+                '<path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H6l-2 2V4h16v12z"/><circle cx="8" cy="10" r="1.5"/><circle cx="12" cy="10" r="1.5"/><circle cx="16" cy="10" r="1.5"/>'
             }
                 </svg>
             </div>
@@ -1028,7 +1010,10 @@
         indicator.innerHTML = `
             <div class="message-avatar">
                 <svg viewBox="0 0 24 24">
-                    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>
+                    <path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H6l-2 2V4h16v12z"/>
+                    <circle cx="8" cy="10" r="1.5"/>
+                    <circle cx="12" cy="10" r="1.5"/>
+                    <circle cx="16" cy="10" r="1.5"/>
                 </svg>
             </div>
             <div class="message-content-wrapper">
@@ -1064,17 +1049,6 @@
         }
     }
 
-    // ==================== 更新取消按钮时间 ====================
-    function updateCancelButtonTime() {
-        const timeEl = document.getElementById('cancelTime');
-        if (timeEl) {
-            const now = new Date();
-            const hours = String(now.getHours()).padStart(2, '0');
-            const minutes = String(now.getMinutes()).padStart(2, '0');
-            timeEl.textContent = `${hours}:${minutes}`;
-        }
-    }
-
     // ==================== 关闭会话 ====================
     function closeChatSession() {
         if (socket) {
@@ -1085,7 +1059,7 @@
         // 重置所有会话相关状态
         isInChatSession = false;
         isAIGenerating = false;
-        isWaitingForReply = true;
+        isWaitingForReply = false;
         chatMessages = [];
         sessionId = null;
 
@@ -1111,16 +1085,15 @@
     function togglePanel() {
         const panel = document.getElementById('customerServicePanel');
         const icon = document.getElementById('customerServiceIcon');
-        const iconImg = icon.querySelector('img');
 
         isOpen = !isOpen;
 
         if (isOpen) {
             panel.classList.add('show');
-            iconImg.src = CONFIG.closeIconUrl;
+            icon.innerHTML = CONFIG.closeIconSvg;
         } else {
             panel.classList.remove('show');
-            iconImg.src = CONFIG.chatIconUrl;
+            icon.innerHTML = CONFIG.chatIconSvg;
         }
     }
 
@@ -1165,7 +1138,7 @@
         // 点击国家输入框外部关闭下拉框
         document.addEventListener('click', (e) => {
             const wrapper = document.getElementById('countrySelectWrapper');
-            if (!wrapper.contains(e.target)) {
+            if (wrapper && !wrapper?.contains(e.target)) {
                 closeCountryDropdown();
             }
         });
@@ -1176,12 +1149,16 @@
 
     // ==================== 初始化配置 ====================
     async function initConfig() {
-        // const response = await fetch(CONFIG.baseUrl);
-        // const data = await response.json();
-        // CONFIG.baseUrl = data.baseUrl;
-        // CONFIG.chatIconUrl = data.baseUrl + CONFIG.chatIconUrl;
-        // CONFIG.closeIconUrl = data.baseUrl + CONFIG.closeIconUrl;
-        // CONFIG.chatConfigApi = CONFIG.baseUrl + CONFIG.chatConfigApi;
+        try {
+            // const response = await fetch(CONFIG.baseUrl + '/api/config');
+            // const data = await response.json();
+            // if (data.baseUrl) CONFIG.baseUrl = data.baseUrl;
+            // if (data.chatIconSvg) CONFIG.chatIconSvg = data.chatIconSvg;
+            // if (data.closeIconSvg) CONFIG.closeIconSvg = data.closeIconSvg;
+            // CONFIG.chatConfigApi = CONFIG.baseUrl + CONFIG.chatConfigApi;
+        } catch (error) {
+            console.warn('Failed to fetch config, using default config:', error);
+        }
     }
 
     // ==================== 初始化 ====================
