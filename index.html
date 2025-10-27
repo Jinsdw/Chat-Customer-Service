@@ -10,7 +10,10 @@
 <body>
 
 </body>
-<script>
+
+<script type="module">
+    // ==================== 导入Socket.IO ====================
+    import { io } from "https://cdn.socket.io/4.7.5/socket.io.esm.min.js";
     // ==================== 配置项 ====================
     const CONFIG = {
 
@@ -25,15 +28,22 @@
 
         // 获取国家列表的API接口（需要补充）
         countryListApi: `/api/countries`,
-
         // 根据IP获取国家的API接口（需要补充）
-        ipLocationApi: `/api/ip-location`
+        ipLocationApi: `/api/ip-location`,
+        // 发送聊天配置信息到服务端的API接口
+        chatConfigApi: `/api/chat/config`,
     };
 
     // ==================== 全局状态 ====================
     let isOpen = false;
     let countries = [];
     let selectedCountry = '';
+    let socket = null;
+    let isInChatSession = false;
+    let isAIGenerating = false;
+    let isWaitingForReply = true; // 初始状态：等待AI先发送欢迎消息
+    let chatMessages = [];
+    let sessionId = null;
 
     // ==================== 创建样式 ====================
     function injectStyles() {
@@ -111,6 +121,11 @@
                 padding: 24px;
                 overflow-y: auto;
                 font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            }
+
+            .panel-body.chat-mode {
+                padding: 0;
+                overflow: hidden;
             }
 
             .panel-body::-webkit-scrollbar {
@@ -273,6 +288,255 @@
 
             .chat-button:hover {
                 background: #d5e0f0;
+            }
+
+            /* ==================== 会话页面样式 ==================== */
+            .chat-session-container {
+                display: flex;
+                flex-direction: column;
+                height: 100%;
+            }
+
+            .chat-messages {
+                flex: 1;
+                overflow-y: auto;
+                padding: 16px;
+                display: flex;
+                flex-direction: column;
+                gap: 12px;
+            }
+
+            .chat-messages::-webkit-scrollbar {
+                width: 6px;
+            }
+
+            .chat-messages::-webkit-scrollbar-track {
+                background: #f1f1f1;
+            }
+
+            .chat-messages::-webkit-scrollbar-thumb {
+                background: #888;
+                border-radius: 3px;
+            }
+
+            .chat-messages::-webkit-scrollbar-thumb:hover {
+                background: #555;
+            }
+
+            .message-item {
+                display: flex;
+                gap: 10px;
+                max-width: 85%;
+                animation: messageSlideIn 0.3s ease;
+            }
+
+            @keyframes messageSlideIn {
+                from {
+                    opacity: 0;
+                    transform: translateY(10px);
+                }
+                to {
+                    opacity: 1;
+                    transform: translateY(0);
+                }
+            }
+
+            .message-item.user {
+                align-self: flex-end;
+                flex-direction: row-reverse;
+            }
+
+            .message-item.assistant {
+                align-self: flex-start;
+            }
+
+            .message-avatar {
+                width: 36px;
+                height: 36px;
+                border-radius: 50%;
+                background: #4a5f8f;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                flex-shrink: 0;
+            }
+
+            .message-avatar svg {
+                width: 20px;
+                height: 20px;
+                fill: white;
+            }
+
+            .message-content-wrapper {
+                display: flex;
+                flex-direction: column;
+                gap: 4px;
+            }
+
+            .message-item.user .message-content-wrapper {
+                align-items: flex-end;
+            }
+
+            .message-item.assistant .message-content-wrapper {
+                align-items: flex-start;
+            }
+
+            .message-bubble {
+                padding: 12px 16px;
+                border-radius: 16px;
+                font-size: 14px;
+                line-height: 1.5;
+                word-wrap: break-word;
+                font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            }
+
+            .message-item.user .message-bubble {
+                background: #4a5f8f;
+                color: white;
+                border-bottom-right-radius: 4px;
+            }
+
+            .message-item.assistant .message-bubble {
+                background: #e8e8e8;
+                color: #333;
+                border-bottom-left-radius: 4px;
+            }
+
+            .message-timestamp {
+                font-size: 11px;
+                color: #999;
+                padding: 0 8px;
+                font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            }
+
+            .cancel-button {
+                background: #4a5f8f;
+                color: white;
+                border: none;
+                border-radius: 20px;
+                padding: 8px 24px;
+                font-size: 14px;
+                cursor: pointer;
+                font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+                transition: background-color 0.3s ease;
+                line-height: 1.4;
+            }
+
+            .cancel-button:hover {
+                background: #3d4f7a;
+            }
+
+            .chat-input-container {
+                padding: 16px;
+                border-top: 1px solid #e8e8e8;
+                display: flex;
+                gap: 12px;
+                align-items: center;
+            }
+
+            .message-input-wrapper {
+                flex: 1;
+                position: relative;
+            }
+
+            .message-input {
+                width: -webkit-fill-available;
+                min-height: 44px;
+                padding: 12px 16px;
+                border: 1px solid #ddd;
+                border-radius: 12px;
+                font-size: 14px;
+                color: #333;
+                outline: none;
+                resize: none;
+                overflow-y: auto;
+                font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+                line-height: 1.5;
+            }
+
+            .message-input::placeholder {
+                color: #aaa;
+            }
+
+            .message-input:focus {
+                border-color: #4a5f8f;
+            }
+
+            .message-input::-webkit-scrollbar {
+                width: 4px;
+            }
+
+            .message-input::-webkit-scrollbar-track {
+                background: transparent;
+            }
+
+            .message-input::-webkit-scrollbar-thumb {
+                background: #ccc;
+                border-radius: 2px;
+            }
+
+            .send-button {
+                width: 44px;
+                height: 44px;
+                border-radius: 50%;
+                border: none;
+                background: #e8eef7;
+                color: #999;
+                cursor: not-allowed;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                flex-shrink: 0;
+                transition: background-color 0.3s ease;
+            }
+
+            .send-button.active {
+                background: #4a5f8f;
+                color: white;
+                cursor: pointer;
+            }
+
+            .send-button.active:hover {
+                background: #3d4f7a;
+            }
+
+            .send-button svg {
+                width: 20px;
+                height: 20px;
+                transform: rotate(0deg);
+            }
+
+            .typing-indicator {
+                display: flex;
+                gap: 4px;
+                padding: 12px 16px;
+            }
+
+            .typing-dot {
+                width: 8px;
+                height: 8px;
+                border-radius: 50%;
+                background: #999;
+                animation: typingAnimation 1.4s infinite;
+            }
+
+            .typing-dot:nth-child(2) {
+                animation-delay: 0.2s;
+            }
+
+            .typing-dot:nth-child(3) {
+                animation-delay: 0.4s;
+            }
+
+            @keyframes typingAnimation {
+                0%, 60%, 100% {
+                    transform: translateY(0);
+                    opacity: 0.7;
+                }
+                30% {
+                    transform: translateY(-10px);
+                    opacity: 1;
+                }
             }
         `;
         document.head.appendChild(styleEl);
@@ -495,14 +759,352 @@
     // ==================== 发送聊天信息到服务端，然后打开会话页面 ====================
     async function sendChatMessage(formData) {
         try {
-            const response = await fetch(CONFIG.chatMessageApi, {
-                method: 'POST',
-                body: JSON.stringify(formData)
-            });
+            // const response = await fetch(CONFIG.chatConfigApi, {
+            //     method: 'POST',
+            //     headers: {
+            //         'Content-Type': 'application/json'
+            //     },
+            //     body: JSON.stringify(formData)
+            // });
+
+            // const data = await response.json();
+            // if (data && data.sessionId) {
+            //     sessionId = data.sessionId;
+            //     // 连接socket.io
+            //     connectSocket();
+            //     // 打开会话页面
+            //     showChatSession();
+            // }
+            showChatSession();
         } catch (error) {
             console.warn('Failed to send chat message:', error);
+            showError('Failed to start chat session');
+        }
+    }
+
+    // ==================== 连接Socket.IO ====================
+    function connectSocket() {
+        socket = io(CONFIG.baseUrl, {
+            query: {
+                sessionId: sessionId
+            }
+        });
+
+        // 监听连接成功
+        socket.on('connect', () => {
+            console.log('Socket connected:', socket.id);
+        });
+
+        // 监听消息接收
+        socket.on('message', (data) => {
+            handleReceiveMessage(data);
+        });
+
+        // 监听AI开始生成
+        socket.on('ai:generating', () => {
+            isAIGenerating = true;
+            updateSendButtonState();
+            showTypingIndicator();
+        });
+
+        // 监听AI完成生成
+        socket.on('ai:complete', () => {
+            isAIGenerating = false;
+            hideTypingIndicator();
+            updateSendButtonState();
+        });
+
+        // 监听断开连接
+        socket.on('disconnect', () => {
+            console.log('Socket disconnected');
+        });
+
+        // 监听错误
+        socket.on('error', (error) => {
+            console.error('Socket error:', error);
+        });
+    }
+
+    // ==================== UTC时间转本地时间格式化 ====================
+    function formatTimestamp(utcTimestamp) {
+        const date = new Date(utcTimestamp);
+        const year = date.getFullYear();
+        const month = String(date.getMonth() + 1).padStart(2, '0');
+        const day = String(date.getDate()).padStart(2, '0');
+        const hours = String(date.getHours()).padStart(2, '0');
+        const minutes = String(date.getMinutes()).padStart(2, '0');
+        return `${year}-${month}-${day} ${hours}:${minutes}`;
+    }
+
+    // ==================== 显示会话页面 ====================
+    function showChatSession() {
+        isInChatSession = true;
+        const panel = document.getElementById('customerServicePanel');
+        const panelBody = panel.querySelector('.panel-body');
+
+        // 添加聊天模式样式类
+        panelBody.classList.add('chat-mode');
+
+        // 替换面板内容为会话界面
+        panelBody.innerHTML = `
+            <div class="chat-session-container">
+                <div class="chat-messages" id="chatMessages"></div>
+                <div style="padding: 8px 16px; display: flex; justify-content: flex-end;">
+                    <button class="cancel-button" id="cancelChatButton">Cancel<br><span id="cancelTime"></span></button>
+                </div>
+                <div class="chat-input-container">
+                    <div class="message-input-wrapper">
+                        <textarea class="message-input" id="messageInput" placeholder="Write message" maxlength="2000" rows="1"></textarea>
+                    </div>
+                    <button class="send-button" id="sendMessageButton">
+                        <svg viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        `;
+
+        // 初始化会话事件监听
+        initChatSessionListeners();
+
+        // 更新取消按钮时间
+        updateCancelButtonTime();
+        setInterval(updateCancelButtonTime, 1000);
+    }
+
+    // ==================== 初始化会话事件监听 ====================
+    function initChatSessionListeners() {
+        const messageInput = document.getElementById('messageInput');
+        const sendButton = document.getElementById('sendMessageButton');
+        const cancelButton = document.getElementById('cancelChatButton');
+
+        // 输入框自动调整高度
+        messageInput.addEventListener('input', () => {
+            messageInput.style.height = 'auto';
+            messageInput.style.height = Math.min(messageInput.scrollHeight, 120) + 'px';
+
+            // 首行自动去空格
+            if (messageInput.value.startsWith(' ')) {
+                messageInput.value = messageInput.value.trimStart();
+            }
+
+            updateSendButtonState();
+        });
+
+        // 回车发送（Shift+Enter换行）
+        messageInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                if (canSendMessage()) {
+                    sendUserMessage();
+                }
+            }
+        });
+
+        // 发送按钮点击
+        sendButton.addEventListener('click', () => {
+            if (canSendMessage()) {
+                sendUserMessage();
+            }
+        });
+
+        // 取消按钮点击
+        cancelButton.addEventListener('click', () => {
+            closeChatSession();
+        });
+    }
+
+    // ==================== 更新发送按钮状态 ====================
+    function updateSendButtonState() {
+        const messageInput = document.getElementById('messageInput');
+        const sendButton = document.getElementById('sendMessageButton');
+
+        if (canSendMessage()) {
+            sendButton.classList.add('active');
+        } else {
+            sendButton.classList.remove('active');
+        }
+    }
+
+    // ==================== 判断是否可以发送消息 ====================
+    function canSendMessage() {
+        const messageInput = document.getElementById('messageInput');
+        const message = messageInput ? messageInput.value.trim() : '';
+        // 只有在有内容、AI没在生成、且不在等待回复时才能发送
+        return message.length > 0 && !isAIGenerating && !isWaitingForReply;
+    }
+
+    // ==================== 发送用户消息 ====================
+    function sendUserMessage() {
+        const messageInput = document.getElementById('messageInput');
+        const message = messageInput.value.trim();
+
+        if (!message) return;
+
+        // 创建消息对象
+        const messageData = {
+            sessionId: sessionId,
+            content: message,
+            timestamp: new Date().toISOString()
+        };
+
+        // 显示用户消息
+        addMessageToUI('user', message, messageData.timestamp);
+
+        // 设置等待回复状态
+        isWaitingForReply = true;
+
+        // 通过socket发送消息
+        if (socket) {
+            socket.emit('message', messageData);
         }
 
+        // 清空输入框
+        messageInput.value = '';
+        messageInput.style.height = 'auto';
+        updateSendButtonState();
+
+        // 滚动到底部
+        scrollToBottom();
+    }
+
+    // ==================== 接收消息处理 ====================
+    function handleReceiveMessage(data) {
+        addMessageToUI('assistant', data.content, data.timestamp);
+
+        // 收到AI回复后，允许用户继续发送
+        isWaitingForReply = false;
+        updateSendButtonState();
+
+        scrollToBottom();
+    }
+
+    // ==================== 添加消息到UI ====================
+    function addMessageToUI(type, content, timestamp) {
+        const messagesContainer = document.getElementById('chatMessages');
+
+        const messageItem = document.createElement('div');
+        messageItem.className = `message-item ${type}`;
+
+        const formattedTime = formatTimestamp(timestamp);
+
+        messageItem.innerHTML = `
+            <div class="message-avatar">
+                <svg viewBox="0 0 24 24">
+                    ${type === 'user' ?
+                '<path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/>' :
+                '<path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>'
+            }
+                </svg>
+            </div>
+            <div class="message-content-wrapper">
+                <div class="message-bubble">${escapeHtml(content)}</div>
+                <div class="message-timestamp">${formattedTime}</div>
+            </div>
+        `;
+
+        messagesContainer.appendChild(messageItem);
+        chatMessages.push({ type, content, timestamp });
+    }
+
+    // ==================== HTML转义 ====================
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+    }
+
+    // ==================== 显示正在输入指示器 ====================
+    function showTypingIndicator() {
+        const messagesContainer = document.getElementById('chatMessages');
+
+        // 先检查是否已存在
+        if (document.getElementById('typingIndicator')) return;
+
+        const indicator = document.createElement('div');
+        indicator.className = 'message-item assistant';
+        indicator.id = 'typingIndicator';
+        indicator.innerHTML = `
+            <div class="message-avatar">
+                <svg viewBox="0 0 24 24">
+                    <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>
+                </svg>
+            </div>
+            <div class="message-content-wrapper">
+                <div class="message-bubble">
+                    <div class="typing-indicator">
+                        <div class="typing-dot"></div>
+                        <div class="typing-dot"></div>
+                        <div class="typing-dot"></div>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        messagesContainer.appendChild(indicator);
+        scrollToBottom();
+    }
+
+    // ==================== 隐藏正在输入指示器 ====================
+    function hideTypingIndicator() {
+        const indicator = document.getElementById('typingIndicator');
+        if (indicator) {
+            indicator.remove();
+        }
+    }
+
+    // ==================== 滚动到底部 ====================
+    function scrollToBottom() {
+        const messagesContainer = document.getElementById('chatMessages');
+        if (messagesContainer) {
+            setTimeout(() => {
+                messagesContainer.scrollTop = messagesContainer.scrollHeight;
+            }, 100);
+        }
+    }
+
+    // ==================== 更新取消按钮时间 ====================
+    function updateCancelButtonTime() {
+        const timeEl = document.getElementById('cancelTime');
+        if (timeEl) {
+            const now = new Date();
+            const hours = String(now.getHours()).padStart(2, '0');
+            const minutes = String(now.getMinutes()).padStart(2, '0');
+            timeEl.textContent = `${hours}:${minutes}`;
+        }
+    }
+
+    // ==================== 关闭会话 ====================
+    function closeChatSession() {
+        if (socket) {
+            socket.disconnect();
+            socket = null;
+        }
+
+        // 重置所有会话相关状态
+        isInChatSession = false;
+        isAIGenerating = false;
+        isWaitingForReply = true;
+        chatMessages = [];
+        sessionId = null;
+
+        // 关闭面板
+        togglePanel();
+
+        // 重置面板内容（下次打开时重新显示表单）
+        setTimeout(() => {
+            const panel = document.getElementById('customerServicePanel');
+            if (panel) {
+                panel.remove();
+            }
+            const icon = document.getElementById('customerServiceIcon');
+            if (icon) {
+                icon.remove();
+            }
+            createWidget();
+            initEventListeners();
+        }, 300);
     }
 
     // ==================== 切换面板显示 ====================
@@ -524,10 +1126,14 @@
 
     // ==================== 点击外部关闭面板 ====================
     function handleClickOutside(event) {
+        // 如果在会话中，不处理点击外部事件
+        if (isInChatSession) return;
+
         const panel = document.getElementById('customerServicePanel');
         const icon = document.getElementById('customerServiceIcon');
 
-        if (isOpen && !panel.contains(event.target) && !icon.contains(event.target)) {
+        // 添加null检查
+        if (isOpen && panel && icon && !panel.contains(event.target) && !icon.contains(event.target)) {
             togglePanel();
         }
     }
@@ -575,6 +1181,7 @@
         // CONFIG.baseUrl = data.baseUrl;
         // CONFIG.chatIconUrl = data.baseUrl + CONFIG.chatIconUrl;
         // CONFIG.closeIconUrl = data.baseUrl + CONFIG.closeIconUrl;
+        // CONFIG.chatConfigApi = CONFIG.baseUrl + CONFIG.chatConfigApi;
     }
 
     // ==================== 初始化 ====================
