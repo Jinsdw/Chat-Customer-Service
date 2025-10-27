@@ -13,17 +13,21 @@
 <script>
     // ==================== 配置项 ====================
     const CONFIG = {
+
         // 聊天图标URL（可配置）
         chatIconUrl: 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDgiIGhlaWdodD0iNDgiIHZpZXdCb3g9IjAgMCA0OCA0OCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPGNpcmNsZSBjeD0iMjQiIGN5PSIyNCIgcj0iMjQiIGZpbGw9IndoaXRlIi8+CjxwYXRoIGQ9Ik0xMiAxNkMxMiAxMy43OTA5IDEzLjc5MDkgMTIgMTYgMTJIMzJDMzQuMjA5MSAxMiAzNiAxMy43OTA5IDM2IDE2VjI4QzM2IDMwLjIwOTEgMzQuMjA5MSAzMiAzMiAzMkgyMEwxMiAzOFYxNloiIHN0cm9rZT0iIzMzMzMzMyIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz4KPGNpcmNsZSBjeD0iMjAiIGN5PSIyMiIgcj0iMiIgZmlsbD0iIzMzMzMzMyIvPgo8Y2lyY2xlIGN4PSIyOCIgY3k9IjIyIiByPSIyIiBmaWxsPSIjMzMzMzMzIi8+Cjwvc3ZnPg==',
 
         // 关闭图标URL（可配置）
         closeIconUrl: 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDgiIGhlaWdodD0iNDgiIHZpZXdCb3g9IjAgMCA0OCA0OCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPGNpcmNsZSBjeD0iMjQiIGN5PSIyNCIgcj0iMjQiIGZpbGw9IndoaXRlIi8+CjxwYXRoIGQ9Ik0xNiAxNkwzMiAzMiIgc3Ryb2tlPSIjMzMzMzMzIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPgo8cGF0aCBkPSJNMzIgMTZMMTYgMzIiIHN0cm9rZT0iIzMzMzMzMyIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiLz4KPC9zdmc+',
 
+        // baseurl
+        baseUrl: 'http://localhost:3000',
+
         // 获取国家列表的API接口（需要补充）
-        countryListApi: '/api/countries',
+        countryListApi: `/api/countries`,
 
         // 根据IP获取国家的API接口（需要补充）
-        ipLocationApi: '/api/ip-location'
+        ipLocationApi: `/api/ip-location`
     };
 
     // ==================== 全局状态 ====================
@@ -294,13 +298,13 @@
             <div class="panel-body">
                 <div class="info-title">Please provide your information.</div>
                 <div class="form-group">
-                    <input type="text" class="form-input" id="nameInput" placeholder="Name" maxlength="50">
+                    <input autocomplete="off" type="text" class="form-input" id="nameInput" placeholder="Name" maxlength="50">
                 </div>
                 <div class="form-group">
-                    <input type="email" class="form-input" id="emailInput" placeholder="Email" maxlength="254">
+                    <input autocomplete type="email" class="form-input" id="emailInput" placeholder="Email" maxlength="254">
                 </div>
                 <div class="form-group">
-                    <input type="text" class="form-input" id="companyInput" placeholder="Company" maxlength="150">
+                    <input autocomplete type="text" class="form-input" id="companyInput" placeholder="Company" maxlength="150">
                 </div>
                 <div class="form-group">
                     <div class="country-select-wrapper" id="countrySelectWrapper">
@@ -428,9 +432,14 @@
         errorEl.classList.add('show');
 
         // 3秒后自动隐藏
-        setTimeout(() => {
-            errorEl.classList.remove('show');
-        }, 3000);
+        // setTimeout(() => {
+        // }, 3000);
+        // errorEl.classList.remove('show');
+    }
+    // ==================== 隐藏错误信息 ====================
+    function hideError() {
+        const errorEl = document.getElementById('errorMessage');
+        errorEl.classList.remove('show');
     }
 
     // ==================== 表单验证 ====================
@@ -468,6 +477,7 @@
 
     // ==================== 处理聊天按钮点击 ====================
     function handleChatClick() {
+        // 校验表单是否通过
         if (validateForm()) {
             const formData = {
                 name: document.getElementById('nameInput').value.trim(),
@@ -558,8 +568,20 @@
         document.getElementById('chatButton').addEventListener('click', handleChatClick);
     }
 
+    // ==================== 初始化配置 ====================
+    async function initConfig() {
+        // const response = await fetch(CONFIG.baseUrl);
+        // const data = await response.json();
+        // CONFIG.baseUrl = data.baseUrl;
+        // CONFIG.chatIconUrl = data.baseUrl + CONFIG.chatIconUrl;
+        // CONFIG.closeIconUrl = data.baseUrl + CONFIG.closeIconUrl;
+    }
+
     // ==================== 初始化 ====================
-    function init() {
+    async function init() {
+        // 初始化获取baseurl和图标信息
+        await initConfig();
+
         injectStyles();
         createWidget();
         initEventListeners();
